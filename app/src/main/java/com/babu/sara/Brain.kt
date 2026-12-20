@@ -225,7 +225,7 @@ class Brain(
                 bolo("कैमरा खोल रही हूँ")
             }
             has("chrome", "क्रोम") -> openPkg("com.android.chrome")
-            else -> gemini(t0)
+                        else -> if (!appKholo(ctx, t, bolo)) gemini(t0)
         }
     }
 }
