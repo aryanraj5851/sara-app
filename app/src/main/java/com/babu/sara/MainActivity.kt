@@ -1,4 +1,4 @@
-// File 5 v4: MainActivity.kt (Gemini dimaag, key app ke andar)
+// File 5 v5: MainActivity.kt (tez Gemini, backup model, asli error dikhana)
 package com.babu.sara
 
 import android.Manifest
@@ -110,29 +110,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         status.text = "सोच रही हूँ..."
         Thread {
-            var ans = "जेमिनी अभी व्यस्त है"
-            try {
-                val prompt = "तुम सारा हो, एक मीठी लड़की जैसी फ़ोन असिस्टेंट। हिंदी देवनागरी में एक या दो छोटे वाक्य में जवाब दो। सवाल: " + q
-                val part = JSONObject().put("text", prompt)
-                val content = JSONObject().put("parts", JSONArray().put(part))
-                val body = JSONObject().put("contents", JSONArray().put(content))
-                val u = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
-                val c = URL(u).openConnection() as HttpURLConnection
-                c.requestMethod = "POST"
-                c.setRequestProperty("Content-Type", "application/json")
-                c.setRequestProperty("x-goog-api-key", key)
-                c.connectTimeout = 15000
-                c.readTimeout = 30000
-                c.doOutput = true
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
-                val resp = c.inputStream.bufferedReader().readText()
-                ans = JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
-                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-            } catch (e: Exception) {
+            var ans = ""
+            var err = ""
+            val models = listOf("gemini-flash-lite-latest", "gemini-flash-latest")
+            for (m in models) {
+                try {
+                    val prompt = "तुम सारा हो, एक मीठी लड़की जैसी फ़ोन असिस्टेंट। हिंदी देवनागरी में सिर्फ़ एक या दो छोटे वाक्य में जवाब दो। सवाल: " + q
+                    val part = JSONObject().put("text", prompt)
+                    val content = JSONObject().put("parts", JSONArray().put(part))
+                    val cfg = JSONObject().put("maxOutputTokens", 400)
+                    val body = JSONObject().put("contents", JSONArray().put(content)).put("generationConfig", cfg)
+                    val u = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent"
+                    val c = URL(u).openConnection() as HttpURLConnection
+                    c.requestMethod = "POST"
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.setRequestProperty("x-goog-api-key", key)
+                    c.connectTimeout = 10000
+                    c.readTimeout = 20000
+                    c.doOutput = true
+                    c.outputStream.use { it.write(body.toString().toByteArray()) }
+                    val resp = c.inputStream.bufferedReader().readText()
+                    ans = JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
+                        .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                    if (ans.isNotEmpty()) break
+                } catch (e: Exception) {
+                    err = (e.message ?: e.javaClass.simpleName)
+                }
             }
             runOnUiThread {
-                status.text = ans
-                bolo(ans)
+                if (ans.isEmpty()) {
+                    status.text = "जेमिनी अभी व्यस्त है: " + err.take(80)
+                    bolo("जेमिनी अभी व्यस्त है")
+                } else {
+                    status.text = ans
+                    bolo(ans)
+                }
             }
         }.start()
     }
