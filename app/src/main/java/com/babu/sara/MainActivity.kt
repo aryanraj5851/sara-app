@@ -1,4 +1,4 @@
-// File 5 v3: MainActivity.kt (mic, awaaz aur phone ke commands)
+// File 5 v4: MainActivity.kt (Gemini dimaag, key app ke andar)
 package com.babu.sara
 
 import android.Manifest
@@ -17,9 +17,15 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Calendar
 import java.util.Locale
 
@@ -39,8 +45,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val btn = Button(this)
         btn.text = "बोलो"
         btn.setOnClickListener { sunna() }
+        val keyBox = EditText(this)
+        keyBox.hint = "Gemini key यहाँ चिपकाओ"
+        keyBox.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val saveBtn = Button(this)
+        saveBtn.text = "चाबी सेव करो"
+        saveBtn.setOnClickListener {
+            val k = keyBox.text.toString().trim()
+            if (k.isNotEmpty()) {
+                getSharedPreferences("sara", MODE_PRIVATE).edit().putString("key", k).apply()
+                keyBox.setText("")
+                status.text = "चाबी सेव हो गई"
+            }
+        }
         box.addView(status)
         box.addView(btn)
+        box.addView(keyBox)
+        box.addView(saveBtn)
         setContentView(box)
         tts = TextToSpeech(this, this)
     }
@@ -79,6 +100,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startActivity(i)
             bolo("खोल रही हूँ")
         }
+    }
+
+    private fun gemini(q: String) {
+        val key = getSharedPreferences("sara", MODE_PRIVATE).getString("key", "") ?: ""
+        if (key.isEmpty()) {
+            bolo("पहले जेमिनी की चाबी सेव करो")
+            return
+        }
+        status.text = "सोच रही हूँ..."
+        Thread {
+            var ans = "जेमिनी अभी व्यस्त है"
+            try {
+                val prompt = "तुम सारा हो, एक मीठी लड़की जैसी फ़ोन असिस्टेंट। हिंदी देवनागरी में एक या दो छोटे वाक्य में जवाब दो। सवाल: " + q
+                val part = JSONObject().put("text", prompt)
+                val content = JSONObject().put("parts", JSONArray().put(part))
+                val body = JSONObject().put("contents", JSONArray().put(content))
+                val u = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
+                val c = URL(u).openConnection() as HttpURLConnection
+                c.requestMethod = "POST"
+                c.setRequestProperty("Content-Type", "application/json")
+                c.setRequestProperty("x-goog-api-key", key)
+                c.connectTimeout = 15000
+                c.readTimeout = 30000
+                c.doOutput = true
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                val resp = c.inputStream.bufferedReader().readText()
+                ans = JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+            } catch (e: Exception) {
+            }
+            runOnUiThread {
+                status.text = ans
+                bolo(ans)
+            }
+        }.start()
     }
 
     private fun kaam(t0: String) {
@@ -126,7 +182,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 bolo("कैमरा खोल रही हूँ")
             }
             has("chrome", "क्रोम") -> openPkg("com.android.chrome")
-            else -> bolo("तुमने कहा " + t0)
+            else -> gemini(t0)
         }
     }
 
