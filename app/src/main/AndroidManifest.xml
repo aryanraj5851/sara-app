@@ -1,5 +1,14 @@
-<!-- File 4: AndroidManifest.xml (app ki pehchaan) -->
+<!-- File 4 v2: AndroidManifest.xml (mic ki permission ke saath) -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
     <application android:label="Sara">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
