@@ -1,4 +1,4 @@
-// File 5 v5: MainActivity.kt (tez Gemini, backup model, asli error dikhana)
+// File 5 v6: MainActivity.kt (call aur WhatsApp message ke saath)
 package com.babu.sara
 
 import android.Manifest
@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Bundle
+import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -102,6 +103,80 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun izajat(): Boolean {
+        val need = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+        if (need.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return true
+        requestPermissions(need, 2)
+        bolo("अनुमति दे दो, फिर दोबारा बोलो")
+        return false
+    }
+
+    private fun dhundo(naam: String): Pair<String, String>? {
+        if (naam.isEmpty()) return null
+        val c = contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+            null, null, null
+        ) ?: return null
+        c.use {
+            while (it.moveToNext()) {
+                val n = it.getString(0) ?: ""
+                if (n.lowercase(Locale.ROOT).contains(naam)) {
+                    return Pair(n, it.getString(1) ?: "")
+                }
+            }
+        }
+        return null
+    }
+
+    private fun number(n: String): String {
+        val d = n.filter { it.isDigit() }
+        return if (d.length == 10) "91" + d else if (d.length == 11 && d.startsWith("0")) "91" + d.substring(1) else d
+    }
+
+    private fun callKaro(t: String) {
+        if (!izajat()) return
+        val skip = listOf("call", "कॉल", "karo", "kar", "do", "ko", "lagao", "laga", "phone", "please", "को", "करो", "लगाओ", "फोन", "दो")
+        val naam = t.split(" ").filter { it.isNotBlank() && it !in skip }.joinToString(" ")
+        val f = dhundo(naam)
+        if (f == null) {
+            bolo("ये कॉन्टैक्ट नहीं मिला")
+            return
+        }
+        bolo(f.first + " को कॉल लगा रही हूँ")
+        val num = f.second.filter { it.isDigit() || it == '+' }
+        startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + num)))
+    }
+
+    private fun whatsappMsg(t: String) {
+        if (!izajat()) return
+        val sep = if (t.contains(" ko ")) " ko " else " को "
+        val a = t.substringBefore(sep)
+        val rest = t.substringAfter(sep)
+        val p = rest.split(Regex(" (ki|ke|कि|के|that) "), 2)
+        if (p.size < 2 || p[1].isBlank()) {
+            bolo("मैसेज में क्या लिखूँ? ऐसे बोलो: रवि को मैसेज भेजो कि मैं लेट हूँ")
+            return
+        }
+        val skip = listOf("whatsapp", "message", "msg", "send", "pe", "par", "per", "me", "mein", "ek", "व्हाट्सएप", "मैसेज", "पर", "पे", "में")
+        val naam = a.split(" ").filter { it.isNotBlank() && it !in skip }.joinToString(" ")
+        val f = dhundo(naam)
+        if (f == null) {
+            bolo("ये कॉन्टैक्ट नहीं मिला")
+            return
+        }
+        val msg = p[1].trim()
+        val u = "https://wa.me/" + number(f.second) + "?text=" + Uri.encode(msg)
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(u))
+        i.setPackage("com.whatsapp")
+        try {
+            startActivity(i)
+            bolo("मैसेज तैयार है, भेजने के लिए सेंड दबाओ")
+        } catch (e: Exception) {
+            bolo("व्हाट्सएप नहीं खुला")
+        }
+    }
+
     private fun gemini(q: String) {
         val key = getSharedPreferences("sara", MODE_PRIVATE).getString("key", "") ?: ""
         if (key.isEmpty()) {
@@ -153,8 +228,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val t = t0.lowercase(Locale.ROOT)
         fun has(vararg w: String): Boolean = w.any { t.contains(it) }
         when {
+            has("message", "msg", "मैसेज") && (t.contains(" ko ") || t.contains(" को ")) -> whatsappMsg(t)
+            has("call", "कॉल") -> callKaro(t)
             has("torch", "टॉर्च", "टार्च", "flashlight", "फ्लैश") -> {
-                val off = has("off", "ऑफ", "बंद", "बुझा")
+                val off = has("off", "ऑफ", "बंद", "बुझा", "band")
                 torch(!off)
                 bolo(if (off) "टॉर्च बंद कर दी" else "टॉर्च चालू कर दी")
             }
@@ -170,8 +247,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 bolo("अभी " + hh + " बजकर " + c.get(Calendar.MINUTE) + " मिनट हुए हैं")
             }
             has("volume", "वॉल्यूम", "आवाज") -> {
-                val up = has("up", "बढ", "ज्यादा", "तेज")
-                val down = has("down", "कम", "घटा", "धीम")
+                val up = has("up", "बढ", "ज्यादा", "तेज", "badha", "increase")
+                val down = has("down", "कम", "घटा", "धीम", "kam", "decrease")
                 if (up || down) {
                     val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                     val d = if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
@@ -182,7 +259,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             has("youtube", "यूट्यूब") -> {
-                val stop = listOf("youtube", "यूट्यूब", "पर", "पे", "में", "चलाओ", "लगाओ", "खोलो", "search", "सर्च", "करो")
+                val stop = listOf("youtube", "यूट्यूब", "पर", "पे", "में", "चलाओ", "लगाओ", "खोलो", "search", "सर्च", "करो", "pe", "par", "per", "lagao", "chalao", "karo", "kholo")
                 val q = t.split(" ").filter { it.isNotBlank() && it !in stop }.joinToString(" ")
                 val u = if (q.isEmpty()) "https://www.youtube.com" else "https://www.youtube.com/results?search_query=" + Uri.encode(q)
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
@@ -234,13 +311,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
         sr?.startListening(i)
     }
 
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) {
         super.onRequestPermissionsResult(c, p, g)
-        if (g.isNotEmpty() && g[0] == PackageManager.PERMISSION_GRANTED) sunna()
+        if (c == 1 && g.isNotEmpty() && g[0] == PackageManager.PERMISSION_GRANTED) sunna()
     }
 
     override fun onDestroy() {
