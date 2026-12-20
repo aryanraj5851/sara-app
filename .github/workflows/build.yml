@@ -1,8 +1,11 @@
-# File 6 v2: build.yml (signing key ko cache mein yaad rakhna)
+# File 6 v3: build.yml (pakka signing key banana aur use karna)
 name: Build APK
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,13 +15,20 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Signing key
+        run: |
+          if [ ! -f keystore/sara.jks ]; then
+            mkdir -p keystore
+            keytool -genkeypair -keystore keystore/sara.jks -storepass sara123456 -keypass sara123456 -alias sara -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Sara"
+            git config user.name "sara-bot"
+            git config user.email "bot@example.com"
+            git add keystore/sara.jks
+            git commit -m "Add signing key"
+            git push origin HEAD:main
+          fi
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: sara-debug-keystore-v1
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
