@@ -1,4 +1,4 @@
-// File 3: app/build.gradle.kts (app ki setting)
+// File 3 v2: app/build.gradle.kts (pakka signing key aur badhta version)
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,8 +12,23 @@ android {
         applicationId = "com.babu.sara"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "0.2"
+    }
+
+    signingConfigs {
+        create("sara") {
+            storeFile = file("../keystore/sara.jks")
+            storePassword = "sara123456"
+            keyAlias = "sara"
+            keyPassword = "sara123456"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("sara")
+        }
     }
 
     compileOptions {
