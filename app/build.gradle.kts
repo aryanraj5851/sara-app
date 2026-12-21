@@ -1,4 +1,4 @@
-// File 3 v2: app/build.gradle.kts (pakka signing key aur badhta version)
+// File 3 v3: app/build.gradle.kts (Vosk library ke saath)
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,7 +13,10 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.2"
+        versionName = "0.3"
+        ndk {
+            abiFilters.add("arm64-v8a")
+        }
     }
 
     signingConfigs {
@@ -38,4 +41,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    implementation("com.alphacephei:vosk-android:0.3.75")
 }
