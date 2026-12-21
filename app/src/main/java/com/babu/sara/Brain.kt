@@ -1,4 +1,4 @@
-// File 7: Brain.kt (Sara ka dimaag: saare commands yahan)
+// File 7 v2: Brain.kt (जार्विस का दिमाग: नाम याद रखना, लड़कों वाली भाषा, मज़ाकिया जवाब)
 package com.babu.sara
 
 import android.Manifest
@@ -28,9 +28,38 @@ class Brain(
 ) {
     private val ui = Handler(Looper.getMainLooper())
 
+    private fun prefs() = ctx.getSharedPreferences("sara", Context.MODE_PRIVATE)
+
+    private fun mera(): String = prefs().getString("naam", "बाबू") ?: "बाबू"
+
     private fun go(i: Intent) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ctx.startActivity(i)
+    }
+
+    private fun naamKaam(t: String): Boolean {
+        val mine = listOf("mera naam", "मेरा नाम", "my name")
+        if (mine.none { t.contains(it) }) {
+            if (listOf("tumhara naam", "तुम्हारा नाम", "your name", "aapka naam", "आपका नाम").any { t.contains(it) }) {
+                bolo("मेरा नाम जार्विस है, और आपका नाम " + mera() + " है")
+                return true
+            }
+            return false
+        }
+        val ask = listOf("kya hai", "क्या है", "what is", "what's")
+        if (ask.any { t.contains(it) }) {
+            bolo("आपका नाम " + mera() + " है, मैं भूलता नहीं")
+            return true
+        }
+        val m = Regex("(?:mera naam|मेरा नाम|my name is)\\s+(.+?)(?:\\s+(?:hai|है|hain))?\\s*$").find(t)
+        val n = m?.groupValues?.get(1)?.trim() ?: ""
+        if (n.isEmpty()) {
+            bolo("नाम समझ नहीं आया, ऐसे बोलो: मेरा नाम राहुल है")
+        } else {
+            prefs().edit().putString("naam", n).apply()
+            bolo("ठीक है " + n + ", अब से मैं आपको इसी नाम से बुलाऊँगा")
+        }
+        return true
     }
 
     private fun torch(on: Boolean) {
@@ -54,7 +83,7 @@ class Brain(
             bolo("ऐप नहीं मिला")
         } else {
             go(i)
-            bolo("खोल रही हूँ")
+            bolo("खोल रहा हूँ")
         }
     }
 
@@ -97,7 +126,7 @@ class Brain(
             bolo("ये कॉन्टैक्ट नहीं मिला")
             return
         }
-        bolo(f.first + " को कॉल लगा रही हूँ")
+        bolo(f.first + " को कॉल लगा रहा हूँ")
         val num = f.second.filter { it.isDigit() || it == '+' }
         go(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + num)))
     }
@@ -132,19 +161,22 @@ class Brain(
     }
 
     private fun gemini(q: String) {
-        val key = ctx.getSharedPreferences("sara", Context.MODE_PRIVATE).getString("key", "") ?: ""
+        val key = prefs().getString("key", "") ?: ""
         if (key.isEmpty()) {
             bolo("पहले जेमिनी की चाबी सेव करो")
             return
         }
-        dikhao("सोच रही हूँ...")
+        dikhao("सोच रहा हूँ...")
         Thread {
             var ans = ""
             var err = ""
             val models = listOf("gemini-flash-lite-latest", "gemini-flash-latest")
             for (m in models) {
                 try {
-                    val prompt = "तुम सारा हो, एक मीठी लड़की जैसी फ़ोन असिस्टेंट। हिंदी देवनागरी में सिर्फ़ एक या दो छोटे वाक्य में जवाब दो। सवाल: " + q
+                    val prompt = "तुम जार्विस हो, एक कड़क, आत्मविश्वासी और थोड़े मज़ाकिया लड़के जैसे फ़ोन असिस्टेंट। " +
+                        "तुम खुद को हमेशा पुरुष की तरह बोलते हो (रहा हूँ, करता हूँ)। यूज़र का नाम " + mera() +
+                        " है, कभी-कभी उसे इसी नाम से बुलाओ। हिंदी देवनागरी में सिर्फ़ एक या दो छोटे वाक्य में जवाब दो। " +
+                        "कभी-कभी हल्का मज़ाक या हल्का व्यंग्य करो, पर कभी बदतमीज़ी मत करो। सवाल: " + q
                     val part = JSONObject().put("text", prompt)
                     val content = JSONObject().put("parts", JSONArray().put(part))
                     val cfg = JSONObject().put("maxOutputTokens", 400)
@@ -171,7 +203,7 @@ class Brain(
                     dikhao("जेमिनी अभी व्यस्त है: " + err.take(80))
                     bolo("जेमिनी अभी व्यस्त है")
                 } else {
-                    dikhao(ans)
+                    dikhao(masc(ans))
                     bolo(ans)
                 }
             }
@@ -181,6 +213,7 @@ class Brain(
     fun kaam(t0: String) {
         val t = t0.lowercase(Locale.ROOT)
         fun has(vararg w: String): Boolean = w.any { t.contains(it) }
+        if (naamKaam(t)) return
         when {
             has("message", "msg", "मैसेज") && (t.contains(" ko ") || t.contains(" को ")) -> whatsappMsg(t)
             has("call", "कॉल") -> callKaro(t)
@@ -217,15 +250,15 @@ class Brain(
                 val q = t.split(" ").filter { it.isNotBlank() && it !in stop }.joinToString(" ")
                 val u = if (q.isEmpty()) "https://www.youtube.com" else "https://www.youtube.com/results?search_query=" + Uri.encode(q)
                 go(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
-                bolo("यूट्यूब खोल रही हूँ")
+                bolo("यूट्यूब खोल रहा हूँ")
             }
             has("whatsapp", "व्हाट्सएप", "व्हाट्सऐप", "वाट्सएप") -> openPkg("com.whatsapp")
             has("camera", "कैमरा") -> {
                 go(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
-                bolo("कैमरा खोल रही हूँ")
+                bolo("कैमरा खोल रहा हूँ")
             }
             has("chrome", "क्रोम") -> openPkg("com.android.chrome")
-                        else -> if (!appKholo(ctx, t, bolo)) gemini(t0)
+            else -> if (!appKholo(ctx, t, bolo)) gemini(t0)
         }
     }
 }
