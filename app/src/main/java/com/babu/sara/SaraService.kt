@@ -1,4 +1,4 @@
-// File 8 v3: SaraService.kt (Vosk se lagatar "जार्विस" sunna)
+// File 8 v4: SaraService.kt (wake word sudhra, error code dikhana, chakkar band)
 package com.babu.sara
 
 import android.app.Notification
@@ -43,7 +43,9 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var speaking = false
     @Volatile private var needReset = false
     @Volatile private var alive = true
+    @Volatile private var blockUntil = 0L
     private var ttsReady = false
+    private var retried = false
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -116,7 +118,7 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         if (mode == GREET) {
             mode = LISTEN
             modeSince = System.currentTimeMillis()
-            startCommand()
+            h.postDelayed({ startCommand() }, 600)
         } else if (mode == RESPOND) {
             backToWake()
         }
@@ -126,11 +128,14 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         sr?.cancel()
         speaking = false
         needReset = true
+        blockUntil = System.currentTimeMillis() + 2500
         modeSince = System.currentTimeMillis()
         mode = WAKE
+        h.postDelayed({ if (mode == WAKE) suchna("Jarvis सुन रहा है") }, 5000)
     }
 
     private fun greet() {
+        retried = false
         if (ttsReady) {
             bolo("जी")
         } else {
@@ -143,7 +148,9 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startCommand() {
+        if (mode != LISTEN) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            suchna("आवाज़ पहचान नहीं मिली")
             backToWake()
             return
         }
@@ -153,9 +160,11 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
             override fun onResults(r: Bundle?) {
                 val t = r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                 if (t.isEmpty()) {
+                    suchna("कुछ सुनाई नहीं दिया")
                     backToWake()
                     return
                 }
+                suchna("सुना: " + t.take(60))
                 mode = RESPOND
                 modeSince = System.currentTimeMillis()
                 brain.kaam(t)
@@ -164,9 +173,18 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
                 }, 4000)
             }
             override fun onError(e: Int) {
-                backToWake()
+                suchna("सुन नहीं पाया, कोड " + e)
+                if (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && !retried) {
+                    retried = true
+                    h.postDelayed({ startCommand() }, 800)
+                } else {
+                    retried = false
+                    backToWake()
+                }
             }
-            override fun onReadyForSpeech(p: Bundle?) {}
+            override fun onReadyForSpeech(p: Bundle?) {
+                suchna("बोलिए...")
+            }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(v: Float) {}
             override fun onBufferReceived(b: ByteArray?) {}
@@ -238,7 +256,7 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
             val rd = ar ?: continue
             val n = rd.read(buf, 0, buf.size)
             if (n <= 0) continue
-            if (speaking) {
+            if (speaking || System.currentTimeMillis() < blockUntil) {
                 needReset = true
                 continue
             }
@@ -246,16 +264,14 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
                 rec.reset()
                 needReset = false
             }
-            val hit = if (rec.acceptWaveForm(buf, n)) {
-                JSONObject(rec.result).optString("text").contains("jarvis")
-            } else {
-                JSONObject(rec.partialResult).optString("partial").contains("jarvis")
-            }
-            if (hit) {
-                rec.reset()
-                mode = GREET
-                modeSince = System.currentTimeMillis()
-                h.post { greet() }
+            if (rec.acceptWaveForm(buf, n)) {
+                val text = JSONObject(rec.result).optString("text").trim()
+                if (text == "jarvis") {
+                    rec.reset()
+                    mode = GREET
+                    modeSince = System.currentTimeMillis()
+                    h.post { greet() }
+                }
             }
         }
         val last = ar
