@@ -1,8 +1,9 @@
-// File 9 v2: Apps.kt (kisi bhi app ko naam se kholna, thoda galat suna to bhi chalega)
+// File 9 v4: Apps.kt (दो शब्द वाले नाम सही पकड़ना, वेबसाइट भी खोलना)
 package com.babu.sara
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import java.util.Locale
 
 fun doori(a: String, b: String): Int {
@@ -33,35 +34,56 @@ fun appKholo(ctx: Context, t0: String, bolo: (String) -> Unit): Boolean {
     val pm = ctx.packageManager
     val li = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     var best: String? = null
+    var bestName = ""
     var bestScore = 0
     for (r in pm.queryIntentActivities(li, 0)) {
-        val label = r.loadLabel(pm).toString().lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+        val shown = r.loadLabel(pm).toString()
+        val label = shown.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
         if (label.isEmpty()) continue
         val limit = if (naam.length >= 7) 3 else if (naam.length >= 4) 2 else 0
         val d = doori(naam, label)
         val score = when {
             label == naam -> 100
             label.contains(naam) -> 80
-            label.length >= 3 && naam.contains(label) -> 60
+            label.length >= 3 && naam.contains(label) && label.length * 10 >= naam.length * 6 -> 60
             d <= limit -> 50 - d
             else -> 0
         }
         if (score > bestScore) {
             bestScore = score
             best = r.activityInfo.packageName
+            bestName = shown
         }
     }
     if (best == null) {
+        val web = mapOf(
+            "colab" to "https://colab.research.google.com",
+            "googlecolab" to "https://colab.research.google.com",
+            "github" to "https://github.com",
+            "aistudio" to "https://aistudio.google.com"
+        )
+        val site = web[naam]
+        if (site != null) {
+            val w = Intent(Intent.ACTION_VIEW, Uri.parse(site))
+            w.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(w)
+            bolo("वेबसाइट खोल रही हूँ")
+            return true
+        }
         bolo("ये ऐप नहीं मिला। मैंने सुना " + naam)
         return true
     }
     val i = pm.getLaunchIntentForPackage(best)
     if (i == null) {
-        bolo("ये ऐप नहीं खुला")
-    } else {
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        bolo(bestName + " नहीं खुल पाया")
+        return true
+    }
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
         ctx.startActivity(i)
-        bolo("खोल रही हूँ")
+        bolo(bestName + " खोल रही हूँ")
+    } catch (e: Exception) {
+        bolo(bestName + " नहीं खुला, एंड्रॉइड ने रोक दिया")
     }
     return true
 }
