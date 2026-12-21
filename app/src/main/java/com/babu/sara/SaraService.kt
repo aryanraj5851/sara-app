@@ -1,4 +1,4 @@
-// File 8 v4: SaraService.kt (wake word sudhra, error code dikhana, chakkar band)
+// File 8 v5: SaraService.kt ("जी" हटाया, बीप के बाद सीधा सुनना, खुद दोबारा कोशिश)
 package com.babu.sara
 
 import android.app.Notification
@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -29,7 +31,6 @@ import org.vosk.Recognizer
 
 class SaraService : Service(), TextToSpeech.OnInitListener {
     private val WAKE = 0
-    private val GREET = 1
     private val LISTEN = 2
     private val RESPOND = 3
 
@@ -45,7 +46,7 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var alive = true
     @Volatile private var blockUntil = 0L
     private var ttsReady = false
-    private var retried = false
+    private var tries = 0
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -115,17 +116,12 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
     private fun baatKhatam() {
         speaking = false
         needReset = true
-        if (mode == GREET) {
-            mode = LISTEN
-            modeSince = System.currentTimeMillis()
-            h.postDelayed({ startCommand() }, 600)
-        } else if (mode == RESPOND) {
-            backToWake()
-        }
+        if (mode == RESPOND) backToWake()
     }
 
     private fun backToWake() {
-        sr?.cancel()
+        sr?.destroy()
+        sr = null
         speaking = false
         needReset = true
         blockUntil = System.currentTimeMillis() + 2500
@@ -134,17 +130,20 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         h.postDelayed({ if (mode == WAKE) suchna("Jarvis सुन रहा है") }, 5000)
     }
 
-    private fun greet() {
-        retried = false
-        if (ttsReady) {
-            bolo("जी")
-        } else {
-            h.postDelayed({
-                mode = LISTEN
-                modeSince = System.currentTimeMillis()
-                startCommand()
-            }, 400)
+    private fun beep() {
+        try {
+            val t = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
+            t.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+            h.postDelayed({ t.release() }, 400)
+        } catch (e: Exception) {
         }
+    }
+
+    private fun jaaga() {
+        tries = 0
+        suchna("सुन लिया, बीप के बाद बोलिए")
+        beep()
+        h.postDelayed({ startCommand() }, 550)
     }
 
     private fun startCommand() {
@@ -174,11 +173,13 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
             }
             override fun onError(e: Int) {
                 suchna("सुन नहीं पाया, कोड " + e)
-                if (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && !retried) {
-                    retried = true
+                val dobara = e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT
+                if (dobara && tries < 2) {
+                    tries++
+                    sr?.destroy()
+                    sr = null
                     h.postDelayed({ startCommand() }, 800)
                 } else {
-                    retried = false
                     backToWake()
                 }
             }
@@ -268,9 +269,9 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
                 val text = JSONObject(rec.result).optString("text").trim()
                 if (text == "jarvis") {
                     rec.reset()
-                    mode = GREET
+                    mode = LISTEN
                     modeSince = System.currentTimeMillis()
-                    h.post { greet() }
+                    h.post { jaaga() }
                 }
             }
         }
