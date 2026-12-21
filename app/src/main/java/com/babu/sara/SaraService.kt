@@ -1,4 +1,4 @@
-// File 8: SaraService.kt (background mein "सारा" सुनना)
+// File 8 v2: SaraService.kt (background में "जार्विस" सुनना)
 package com.babu.sara
 
 import android.app.Notification
@@ -42,11 +42,11 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
 
     override fun onCreate() {
         super.onCreate()
-        val ch = NotificationChannel("sara", "Sara", NotificationManager.IMPORTANCE_LOW)
+        val ch = NotificationChannel("sara", "Jarvis", NotificationManager.IMPORTANCE_LOW)
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
         val n = Notification.Builder(this, "sara")
-            .setContentTitle("Sara सुन रही है")
-            .setContentText("'सारा' बोलकर बुलाओ")
+            .setContentTitle("Jarvis सुन रहा है")
+            .setContentText("'जार्विस' बोलकर बुलाओ")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .build()
         if (Build.VERSION.SDK_INT >= 29) {
@@ -60,7 +60,7 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(s: Int) {
         if (s != TextToSpeech.SUCCESS) return
-        tts.language = Locale("hi", "IN")
+        applyVoice(this, tts)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(u: String?) {}
             override fun onDone(u: String?) {
@@ -76,13 +76,13 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
                 }
             }
         })
-        bolo("मैं सुन रही हूँ, सारा बोलकर बुलाओ")
+        bolo("मैं सुन रहा हूँ, जार्विस बोलकर बुलाओ")
     }
 
     private fun bolo(t: String) {
         speaking = true
         sr?.cancel()
-        tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "sara")
+        tts.speak(bolne(t), TextToSpeech.QUEUE_FLUSH, null, "sara")
     }
 
     private fun listen() {
@@ -119,7 +119,7 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
 
     private fun suna(t0: String) {
         val t = t0.lowercase(Locale.ROOT)
-        val words = listOf("sara", "sarah", "सारा", "sera", "सरा")
+        val words = listOf("jarvis", "jarvish", "jarwis", "jarves", "jervis", "जार्विस", "जारविस", "जार्विश", "जरविस")
         var cmd: String? = null
         for (w in words) {
             val ix = t.indexOf(w)
@@ -131,7 +131,7 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         if (cmd != null) {
             if (cmd.isEmpty()) {
                 awakeTill = System.currentTimeMillis() + 10000
-                bolo("जी")
+                bolo("जी, बोलिए")
             } else {
                 awakeTill = 0
                 brain.kaam(cmd)
