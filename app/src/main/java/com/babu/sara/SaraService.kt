@@ -1,4 +1,4 @@
-// File 8 v2: SaraService.kt (background में "जार्विस" सुनना)
+// File 8 v3: SaraService.kt (Vosk se lagatar "जार्विस" sunna)
 package com.babu.sara
 
 import android.app.Notification
@@ -8,6 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -18,37 +21,57 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import java.util.Locale
+import org.json.JSONObject
+import org.vosk.LibVosk
+import org.vosk.LogLevel
+import org.vosk.Model
+import org.vosk.Recognizer
 
 class SaraService : Service(), TextToSpeech.OnInitListener {
+    private val WAKE = 0
+    private val GREET = 1
+    private val LISTEN = 2
+    private val RESPOND = 3
+
     private lateinit var tts: TextToSpeech
     private lateinit var brain: Brain
     private var sr: SpeechRecognizer? = null
     private val h = Handler(Looper.getMainLooper())
-    private var awakeTill = 0L
-    private var speaking = false
-    private var stopped = false
+
+    @Volatile private var mode = 0
+    @Volatile private var modeSince = 0L
+    @Volatile private var speaking = false
+    @Volatile private var needReset = false
+    @Volatile private var alive = true
+    private var ttsReady = false
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         if (i?.action == "STOP") {
-            stopped = true
+            alive = false
             stopSelf()
             return START_NOT_STICKY
         }
         return START_STICKY
     }
 
+    private fun note(text: String): Notification =
+        Notification.Builder(this, "sara")
+            .setContentTitle("Jarvis")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .build()
+
+    private fun suchna(text: String) {
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(1, note(text))
+    }
+
     override fun onCreate() {
         super.onCreate()
         val ch = NotificationChannel("sara", "Jarvis", NotificationManager.IMPORTANCE_LOW)
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
-        val n = Notification.Builder(this, "sara")
-            .setContentTitle("Jarvis सुन रहा है")
-            .setContentText("'जार्विस' बोलकर बुलाओ")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .build()
+        val n = note("शुरू हो रहा है...")
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
@@ -56,6 +79,14 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         }
         tts = TextToSpeech(this, this)
         brain = Brain(this, { t -> bolo(t) }, { })
+        modeSince = System.currentTimeMillis()
+        Thread {
+            try {
+                shuru()
+            } catch (e: Throwable) {
+                suchna("गड़बड़: " + (e.message ?: e.javaClass.simpleName).take(80))
+            }
+        }.start()
     }
 
     override fun onInit(s: Int) {
@@ -64,44 +95,76 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(u: String?) {}
             override fun onDone(u: String?) {
-                h.post {
-                    speaking = false
-                    listen()
-                }
+                h.post { baatKhatam() }
             }
             override fun onError(u: String?) {
-                h.post {
-                    speaking = false
-                    listen()
-                }
+                h.post { baatKhatam() }
             }
         })
-        bolo("मैं सुन रहा हूँ, जार्विस बोलकर बुलाओ")
+        ttsReady = true
     }
 
     private fun bolo(t: String) {
+        if (!ttsReady) return
         speaking = true
-        sr?.cancel()
         tts.speak(bolne(t), TextToSpeech.QUEUE_FLUSH, null, "sara")
     }
 
-    private fun listen() {
-        if (stopped || speaking) return
-        h.postDelayed({ start() }, 400)
+    private fun baatKhatam() {
+        speaking = false
+        needReset = true
+        if (mode == GREET) {
+            mode = LISTEN
+            modeSince = System.currentTimeMillis()
+            startCommand()
+        } else if (mode == RESPOND) {
+            backToWake()
+        }
     }
 
-    private fun start() {
-        if (stopped || speaking) return
+    private fun backToWake() {
+        sr?.cancel()
+        speaking = false
+        needReset = true
+        modeSince = System.currentTimeMillis()
+        mode = WAKE
+    }
+
+    private fun greet() {
+        if (ttsReady) {
+            bolo("जी")
+        } else {
+            h.postDelayed({
+                mode = LISTEN
+                modeSince = System.currentTimeMillis()
+                startCommand()
+            }, 400)
+        }
+    }
+
+    private fun startCommand() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            backToWake()
+            return
+        }
         sr?.destroy()
         sr = SpeechRecognizer.createSpeechRecognizer(this)
         sr?.setRecognitionListener(object : RecognitionListener {
             override fun onResults(r: Bundle?) {
                 val t = r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
-                if (t.isNotEmpty()) suna(t)
-                listen()
+                if (t.isEmpty()) {
+                    backToWake()
+                    return
+                }
+                mode = RESPOND
+                modeSince = System.currentTimeMillis()
+                brain.kaam(t)
+                h.postDelayed({
+                    if (mode == RESPOND && !speaking) backToWake()
+                }, 4000)
             }
             override fun onError(e: Int) {
-                listen()
+                backToWake()
             }
             override fun onReadyForSpeech(p: Bundle?) {}
             override fun onBeginningOfSpeech() {}
@@ -114,36 +177,96 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         sr?.startListening(i)
     }
 
-    private fun suna(t0: String) {
-        val t = t0.lowercase(Locale.ROOT)
-        val words = listOf("jarvis", "jarvish", "jarwis", "jarves", "jervis", "जार्विस", "जारविस", "जार्विश", "जरविस")
-        var cmd: String? = null
-        for (w in words) {
-            val ix = t.indexOf(w)
-            if (ix >= 0) {
-                cmd = t.substring(ix + w.length).trim()
-                break
+    private fun shuru() {
+        if (!modelReady(this)) {
+            suchna("मॉडल डाउनलोड हो रहा है...")
+            h.post { bolo("मॉडल डाउनलोड हो रहा है, वाईफ़ाई चालू रखो") }
+            val ok = downloadModel(this) { t -> suchna(t) }
+            if (!ok) {
+                suchna("मॉडल डाउनलोड नहीं हुआ, नेट देखकर दोबारा चालू करो")
+                h.post { bolo("मॉडल डाउनलोड नहीं हुआ") }
+                return
             }
         }
-        if (cmd != null) {
-            if (cmd.isEmpty()) {
-                awakeTill = System.currentTimeMillis() + 10000
-                bolo("जी, बोलिए")
-            } else {
-                awakeTill = 0
-                brain.kaam(cmd)
+        LibVosk.setLogLevel(LogLevel.WARNINGS)
+        val model = Model(modelDir(this).path)
+        val rec = Recognizer(model, 16000.0f, "[\"jarvis\", \"[unk]\"]")
+        suchna("Jarvis सुन रहा है")
+        h.post { bolo("मैं तैयार हूँ, जार्विस बोलकर बुलाओ") }
+        loop(rec)
+        rec.close()
+        model.close()
+    }
+
+    private fun loop(rec: Recognizer) {
+        val rate = 16000
+        val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val buf = ShortArray(1600)
+        var ar: AudioRecord? = null
+        while (alive) {
+            if (mode != WAKE) {
+                val cur = ar
+                if (cur != null) {
+                    try { cur.stop() } catch (e: Exception) {}
+                    cur.release()
+                    ar = null
+                }
+                if (System.currentTimeMillis() - modeSince > 25000) h.post { backToWake() }
+                Thread.sleep(100)
+                continue
             }
-        } else if (System.currentTimeMillis() < awakeTill) {
-            awakeTill = 0
-            brain.kaam(t)
+            if (ar == null) {
+                try {
+                    val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 8000))
+                    if (r.state != AudioRecord.STATE_INITIALIZED) {
+                        r.release()
+                        Thread.sleep(500)
+                        continue
+                    }
+                    r.startRecording()
+                    rec.reset()
+                    ar = r
+                } catch (e: Exception) {
+                    Thread.sleep(500)
+                    continue
+                }
+            }
+            val rd = ar ?: continue
+            val n = rd.read(buf, 0, buf.size)
+            if (n <= 0) continue
+            if (speaking) {
+                needReset = true
+                continue
+            }
+            if (needReset) {
+                rec.reset()
+                needReset = false
+            }
+            val hit = if (rec.acceptWaveForm(buf, n)) {
+                JSONObject(rec.result).optString("text").contains("jarvis")
+            } else {
+                JSONObject(rec.partialResult).optString("partial").contains("jarvis")
+            }
+            if (hit) {
+                rec.reset()
+                mode = GREET
+                modeSince = System.currentTimeMillis()
+                h.post { greet() }
+            }
+        }
+        val last = ar
+        if (last != null) {
+            try { last.stop() } catch (e: Exception) {}
+            last.release()
         }
     }
 
     override fun onDestroy() {
-        stopped = true
+        alive = false
         h.removeCallbacksAndMessages(null)
         sr?.destroy()
         tts.shutdown()
