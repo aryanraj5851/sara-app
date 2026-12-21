@@ -1,0 +1,4 @@
+<!-- File 14: strings.xml (Accessibility ka vivaran) -->
+<resources>
+    <string name="access_desc">Jarvis आपकी आवाज़ पर फ़ोन लॉक, स्क्रॉल और टैप जैसे काम करता है</string>
+</resources>
