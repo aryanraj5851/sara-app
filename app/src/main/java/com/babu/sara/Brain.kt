@@ -213,7 +213,8 @@ class Brain(
     fun kaam(t0: String) {
         val t = t0.lowercase(Locale.ROOT)
         fun has(vararg w: String): Boolean = w.any { t.contains(it) }
-        if (naamKaam(t)) return
+                if (naamKaam(t)) return
+        if (phoneKaam(ctx, t, bolo)) return
         when {
             has("message", "msg", "मैसेज") && (t.contains(" ko ") || t.contains(" को ")) -> whatsappMsg(t)
             has("call", "कॉल") -> callKaro(t)
