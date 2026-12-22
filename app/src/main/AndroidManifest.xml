@@ -1,4 +1,4 @@
-<!-- File 4 v9: AndroidManifest.xml (Accessibility service ke saath) -->
+<!-- File 4 v10: AndroidManifest.xml (alarm ki permission ke saath) -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
