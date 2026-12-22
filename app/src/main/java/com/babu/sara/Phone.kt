@@ -1,4 +1,4 @@
-// File 16 v2: Phone.kt (लॉक, स्क्रीन जगाना, स्क्रॉल, लाइक, टैप के आदेश)
+// File 16 v3: Phone.kt (लॉक, स्क्रॉल, लाइक, टैप, इंस्टाग्राम और एक्स्ट्रा)
 package com.babu.sara
 
 import android.content.Context
@@ -12,6 +12,9 @@ fun wakeScreen(ctx: Context) {
 }
 
 fun phoneKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
+    if (instaKaam(ctx, t, bolo)) return true
+    if (extraKaam(ctx, t, bolo)) return true
+
     fun has(vararg w: String): Boolean = w.any { t.contains(it) }
     val a = JarvisAccess.inst
     val phone = has("phone", "फोन", "फ़ोन", "screen", "स्क्रीन", "mobile")
@@ -54,9 +57,13 @@ fun phoneKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
         x.recents()
         return true
     }
-    if (has("like karo", "like kar", "लाइक")) {
+    if (has("like karo", "like kar", "लाइक", "like this", "like it")) {
         val x = hath() ?: return true
-        if (!x.tapText("like")) bolo("लाइक बटन नहीं दिखा")
+        if (x.foreground() == IG) {
+            x.doubleTap()
+        } else if (!x.tapText("like")) {
+            bolo("लाइक बटन नहीं दिखा")
+        }
         return true
     }
     val m = Regex("^(?:click|tap)\\s+(?:on\\s+)?(.+)$").find(t)
