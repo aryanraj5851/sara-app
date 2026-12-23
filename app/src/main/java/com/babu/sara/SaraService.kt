@@ -1,4 +1,4 @@
-// File 8 v5: SaraService.kt ("जी" हटाया, बीप के बाद सीधा सुनना, खुद दोबारा कोशिश)
+// File 8 v6: SaraService.kt (ek saans mein "Jarvis lock the phone" jaisi command)
 package com.babu.sara
 
 import android.app.Notification
@@ -146,6 +146,14 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         h.postDelayed({ startCommand() }, 550)
     }
 
+    private fun chalao(cmd: String) {
+        suchna("सुना: " + cmd.take(60))
+        brain.kaam(cmd)
+        h.postDelayed({
+            if (mode == RESPOND && !speaking) backToWake()
+        }, 4000)
+    }
+
     private fun startCommand() {
         if (mode != LISTEN) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -163,13 +171,9 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
                     backToWake()
                     return
                 }
-                suchna("सुना: " + t.take(60))
                 mode = RESPOND
                 modeSince = System.currentTimeMillis()
-                brain.kaam(t)
-                h.postDelayed({
-                    if (mode == RESPOND && !speaking) backToWake()
-                }, 4000)
+                chalao(t)
             }
             override fun onError(e: Int) {
                 suchna("सुन नहीं पाया, कोड " + e)
@@ -214,17 +218,31 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         LibVosk.setLogLevel(LogLevel.WARNINGS)
         val model = Model(modelDir(this).path)
         val rec = Recognizer(model, 16000.0f, "[\"jarvis\", \"[unk]\"]")
+        val rec2 = Recognizer(model, 16000.0f)
         suchna("Jarvis सुन रहा है")
         h.post { bolo("मैं तैयार हूँ, जार्विस बोलकर बुलाओ") }
-        loop(rec)
+        loop(rec, rec2)
         rec.close()
+        rec2.close()
         model.close()
     }
 
-    private fun loop(rec: Recognizer) {
+    private fun tala(s: String): String {
+        val frag = setOf("jarvis", "jar", "jer", "jarves", "service", "this", "vis", "is", "jarvish", "jarvi", "travis")
+        val w = s.trim().split(" ").filter { it.isNotBlank() }.toMutableList()
+        var k = 0
+        while (k < 2 && w.isNotEmpty() && w[0] in frag) {
+            w.removeAt(0)
+            k++
+        }
+        return w.joinToString(" ")
+    }
+
+    private fun loop(rec: Recognizer, rec2: Recognizer) {
         val rate = 16000
         val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val buf = ShortArray(1600)
+        val chunks = ArrayList<ShortArray>()
         var ar: AudioRecord? = null
         while (alive) {
             if (mode != WAKE) {
@@ -234,6 +252,7 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
                     cur.release()
                     ar = null
                 }
+                chunks.clear()
                 if (System.currentTimeMillis() - modeSince > 25000) h.post { backToWake() }
                 Thread.sleep(100)
                 continue
@@ -259,19 +278,37 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
             if (n <= 0) continue
             if (speaking || System.currentTimeMillis() < blockUntil) {
                 needReset = true
+                chunks.clear()
                 continue
             }
             if (needReset) {
                 rec.reset()
+                chunks.clear()
                 needReset = false
             }
+            chunks.add(buf.copyOf(n))
+            if (chunks.size > 120) chunks.removeAt(0)
             if (rec.acceptWaveForm(buf, n)) {
                 val text = JSONObject(rec.result).optString("text").trim()
-                if (text == "jarvis") {
+                if (text.startsWith("jarvis")) {
+                    var cmd = ""
+                    if (text.length > 6) {
+                        rec2.reset()
+                        for (c in chunks) rec2.acceptWaveForm(c, c.size)
+                        cmd = tala(JSONObject(rec2.finalResult).optString("text"))
+                    }
+                    chunks.clear()
                     rec.reset()
-                    mode = LISTEN
                     modeSince = System.currentTimeMillis()
-                    h.post { jaaga() }
+                    if (cmd.isNotEmpty()) {
+                        mode = RESPOND
+                        h.post { chalao(cmd) }
+                    } else {
+                        mode = LISTEN
+                        h.post { jaaga() }
+                    }
+                } else {
+                    chunks.clear()
                 }
             }
         }
