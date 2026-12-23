@@ -259,7 +259,7 @@ class Brain(
                 bolo("कैमरा खोल रहा हूँ")
             }
             has("chrome", "क्रोम") -> openPkg("com.android.chrome")
-            else -> if (!appKholo(ctx, t, bolo)) gemini(t0)
+                        else -> if (!appKholo(ctx, t, bolo)) smartKaam(ctx, t0, bolo, { c -> kaam(c) }, { gemini(t0) })
         }
     }
 }
