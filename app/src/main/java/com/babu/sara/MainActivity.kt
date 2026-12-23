@@ -1,8 +1,11 @@
-// File 5 v8: MainActivity.kt (नाम Jarvis, आवाज़ बदलने के बटन)
+// File 5 v9: MainActivity.kt (लिखकर सवाल, कोडिंग जवाब, कॉपी बटन)
 package com.babu.sara
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -19,10 +22,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private lateinit var status: TextView
+    private lateinit var out: TextView
     private lateinit var brain: Brain
     private var sr: SpeechRecognizer? = null
 
@@ -46,12 +52,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startService(Intent(this, SaraService::class.java).setAction("STOP"))
             status.text = "हमेशा सुनना बंद कर दिया"
         }
+        val qBox = EditText(this)
+        qBox.hint = "यहाँ सवाल या कोड की दिक्कत लिखो"
+        qBox.minLines = 2
+        val codeBtn = Button(this)
+        codeBtn.text = "कोडिंग में पूछो"
+        codeBtn.setOnClickListener {
+            val q = qBox.text.toString().trim()
+            if (q.isNotEmpty()) {
+                out.text = "सोच रहा हूँ..."
+                codingPucho(this, q) { t -> bolo(t) }
+            }
+        }
+        val askBtn = Button(this)
+        askBtn.text = "आदेश या सवाल भेजो"
+        askBtn.setOnClickListener {
+            val q = qBox.text.toString().trim()
+            if (q.isNotEmpty()) brain.kaam(q.lowercase(Locale.ROOT))
+        }
+        out = TextView(this)
+        out.textSize = 16f
+        out.setTextIsSelectable(true)
+        out.text = Chat.last
+        val copyBtn = Button(this)
+        copyBtn.text = "जवाब कॉपी करो"
+        copyBtn.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("jarvis", out.text.toString()))
+            Toast.makeText(this, "कॉपी हो गया", Toast.LENGTH_SHORT).show()
+        }
         val vBtn = Button(this)
         vBtn.text = "आवाज़ बदलो"
         vBtn.setOnClickListener {
             val l = voiceList(tts)
             if (l.isEmpty()) {
-                status.text = "कोई हिंदी आवाज़ नहीं मिली। फ़ोन की Text-to-speech में हिंदी आवाज़ डाउनलोड करो"
+                status.text = "कोई हिंदी आवाज़ नहीं मिली"
             } else {
                 val p = getSharedPreferences("sara", MODE_PRIVATE)
                 val cur = l.indexOfFirst { it.name == p.getString("voice", "") }
@@ -85,6 +120,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         box.addView(btn)
         box.addView(onBtn)
         box.addView(offBtn)
+        box.addView(qBox)
+        box.addView(codeBtn)
+        box.addView(askBtn)
+        box.addView(out)
+        box.addView(copyBtn)
         box.addView(vBtn)
         box.addView(heavy)
         box.addView(thin)
@@ -96,6 +136,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         brain = Brain(this, { t -> bolo(t) }, { t -> status.text = t })
         askPermissions()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        out.text = Chat.last
+        Chat.onUpdate = { t -> runOnUiThread { out.text = t } }
+    }
+
+    override fun onPause() {
+        Chat.onUpdate = null
+        super.onPause()
     }
 
     private fun pitch(delta: Float) {
@@ -159,7 +210,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onResults(r: Bundle?) {
                 val t = r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                 if (t.isEmpty()) {
-                    bolo("सुन नहीं पाई")
+                    bolo("सुन नहीं पाया")
                     return
                 }
                 status.text = "तुमने कहा: " + t
