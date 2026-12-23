@@ -212,8 +212,13 @@ fun instaKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
             bolo("पहले इंस्टाग्राम पर वो रील खोलो")
             return true
         }
-        val k = kramank(t)
-        val naam = if (k > 0) "" else naamNikalo(t)
+                val k = kramank2(t)
+        val vyakti = has("person", "व्यक्ति", "wale", "wala", "vala", "wali", "वाले", "वाला")
+        val naam = if (k > 0) "" else naamNikalo2(t)
+        if (k == 0 && vyakti && naam.isEmpty()) {
+            bolo("कौन सा व्यक्ति? पहले, दूसरे या तीसरे बोलो, या नाम बताओ")
+            return true
+        }
         Thread {
             val ok = a.tapAny(listOf("send post", "share", "send reel"), true) || a.tapAny(listOf("send post", "share"), false)
             if (!ok) {
