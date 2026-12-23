@@ -22,7 +22,7 @@
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.android.chrome" />
     </queries>
-    <application android:label="Jarvis">
+        <application android:label="Jarvis" android:icon="@drawable/ic_jarvis">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
