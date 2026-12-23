@@ -1,4 +1,4 @@
-// File 16 v3: Phone.kt (लॉक, स्क्रॉल, लाइक, टैप, इंस्टाग्राम और एक्स्ट्रा)
+// File 16 v4: Phone.kt (lock, scroll, like, tap aur baaki sab handlers)
 package com.babu.sara
 
 import android.content.Context
@@ -14,7 +14,7 @@ fun wakeScreen(ctx: Context) {
 fun phoneKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
     if (instaKaam(ctx, t, bolo)) return true
     if (extraKaam(ctx, t, bolo)) return true
-        if (musicKaam(ctx, t, bolo)) return true
+    if (musicKaam(ctx, t, bolo)) return true
     if (codingKaam(ctx, t, bolo)) return true
 
     fun has(vararg w: String): Boolean = w.any { t.contains(it) }
@@ -39,9 +39,10 @@ fun phoneKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
     }
     val next = has("next", "agla", "agli", "अगला", "अगली", "नीचे", "neeche")
     val prev = has("previous", "pichla", "pichli", "पिछला", "पिछली", "ऊपर", "upar", "scroll up")
-    if (has("scroll", "स्क्रॉल") || (has("reel", "रील") && (next || prev))) {
+    if (has("scroll", "स्क्रॉल") || (isReel(t) && (next || prev))) {
         val x = hath() ?: return true
-        if (prev) x.swipeDown() else x.swipeUp()
+        val f = { bolo("स्वाइप नहीं हुआ") }
+        if (prev) x.swipeDown(f) else x.swipeUp(f)
         return true
     }
     if (has("go home", "home jao", "होम जाओ")) {
