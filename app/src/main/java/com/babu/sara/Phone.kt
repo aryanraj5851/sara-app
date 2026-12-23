@@ -13,6 +13,7 @@ fun wakeScreen(ctx: Context) {
 
 fun phoneKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
     if (instaKaam(ctx, t, bolo)) return true
+    if (toggleKaam(ctx, t, bolo)) return true
     if (extraKaam(ctx, t, bolo)) return true
     if (musicKaam(ctx, t, bolo)) return true
     if (codingKaam(ctx, t, bolo)) return true
