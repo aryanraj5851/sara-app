@@ -165,7 +165,7 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         sr = SpeechRecognizer.createSpeechRecognizer(this)
         sr?.setRecognitionListener(object : RecognitionListener {
             override fun onResults(r: Bundle?) {
-                val t = r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                                val t = pick(r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf())
                 if (t.isEmpty()) {
                     suchna("कुछ सुनाई नहीं दिया")
                     backToWake()
@@ -199,7 +199,8 @@ class SaraService : Service(), TextToSpeech.OnInitListener {
         })
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, getSharedPreferences("sara", MODE_PRIVATE).getString("lang", "en-IN") ?: "en-IN")
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         sr?.startListening(i)
     }
