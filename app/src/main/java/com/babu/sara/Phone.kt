@@ -14,6 +14,8 @@ fun wakeScreen(ctx: Context) {
 fun phoneKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
     if (instaKaam(ctx, t, bolo)) return true
     if (extraKaam(ctx, t, bolo)) return true
+        if (musicKaam(ctx, t, bolo)) return true
+    if (codingKaam(ctx, t, bolo)) return true
 
     fun has(vararg w: String): Boolean = w.any { t.contains(it) }
     val a = JarvisAccess.inst
