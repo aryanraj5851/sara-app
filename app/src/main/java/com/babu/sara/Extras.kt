@@ -1,4 +1,4 @@
-// File 18: Extras.kt (अलार्म, टाइमर, स्क्रीनशॉट, नोटिफ़िकेशन)
+// File 18 v2: Extras.kt (alarm, timer, screenshot, notification, screen report)
 package com.babu.sara
 
 import android.content.Context
@@ -61,12 +61,25 @@ fun extraKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
         return true
     }
 
-    if (has("screenshot", "स्क्रीनशॉट")) {
+    if (has("screen report", "screen dump", "report screen", "स्क्रीन रिपोर्ट")) {
         if (a == null) {
             bolo("पहले एक्सेसिबिलिटी में जार्विस को चालू करो")
         } else {
-            a.screenshot()
+            val r = a.dump()
+            Chat.last = r
+            Chat.onUpdate?.invoke(r)
+            bolo("स्क्रीन की रिपोर्ट ऐप में है")
+        }
+        return true
+    }
+
+    if (has("screenshot", "screen shot", "स्क्रीनशॉट", "स्क्रीन शॉट", "capture screen")) {
+        if (a == null) {
+            bolo("पहले एक्सेसिबिलिटी में जार्विस को चालू करो")
+        } else if (a.screenshot()) {
             bolo("स्क्रीनशॉट ले लिया")
+        } else {
+            bolo("स्क्रीनशॉट नहीं ले पाया")
         }
         return true
     }
