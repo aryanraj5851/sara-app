@@ -1,4 +1,4 @@
-// File 15 v2: JarvisAccess.kt (लॉक, स्क्रॉल, टैप, डबल टैप, टाइप, स्क्रीनशॉट)
+// File 15 v3: JarvisAccess.kt (tez swipe, long tap, screen report)
 package com.babu.sara
 
 import android.accessibilityservice.AccessibilityService
@@ -49,21 +49,26 @@ class JarvisAccess : AccessibilityService() {
 
     fun foreground(): String = rootInActiveWindow?.packageName?.toString() ?: ""
 
-    private fun swipe(fromY: Float, toY: Float) {
+    private fun swipe(fromY: Float, toY: Float, fail: () -> Unit) {
         val dm = resources.displayMetrics
         val x = dm.widthPixels / 2f
         val p = Path()
         p.moveTo(x, dm.heightPixels * fromY)
         p.lineTo(x, dm.heightPixels * toY)
         val g = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(p, 0, 280))
+            .addStroke(GestureDescription.StrokeDescription(p, 0, 180))
             .build()
-        dispatchGesture(g, null, null)
+        val ok = dispatchGesture(g, object : AccessibilityService.GestureResultCallback() {
+            override fun onCancelled(gd: GestureDescription?) {
+                fail()
+            }
+        }, null)
+        if (!ok) fail()
     }
 
-    fun swipeUp() = swipe(0.75f, 0.25f)
+    fun swipeUp(fail: () -> Unit = {}) = swipe(0.80f, 0.20f, fail)
 
-    fun swipeDown() = swipe(0.25f, 0.75f)
+    fun swipeDown(fail: () -> Unit = {}) = swipe(0.20f, 0.80f, fail)
 
     fun doubleTap() {
         val dm = resources.displayMetrics
@@ -124,6 +129,15 @@ class JarvisAccess : AccessibilityService() {
         return clickNode(n)
     }
 
+    fun longTap(words: List<String>, exact: Boolean): Boolean {
+        val n = find(words, exact) ?: return false
+        var t: AccessibilityNodeInfo = n
+        while (!t.isLongClickable) {
+            t = t.parent ?: return false
+        }
+        return t.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
+    }
+
     fun tapText(want: String): Boolean {
         val n = find(listOf(want), true) ?: find(listOf(want), false) ?: return false
         return clickNode(n)
@@ -140,5 +154,22 @@ class JarvisAccess : AccessibilityService() {
         val b = Bundle()
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, s)
         return f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)
+    }
+
+    fun dump(): String {
+        val sb = StringBuilder()
+        sb.append("ऐप: " + foreground() + "\n")
+        var k = 0
+        for (n in allNodes()) {
+            val tx = n.text?.toString() ?: ""
+            val cd = n.contentDescription?.toString() ?: ""
+            if (tx.isEmpty() && cd.isEmpty()) continue
+            val id = n.viewIdResourceName?.substringAfter("/") ?: ""
+            val c = if (n.isClickable) "C" else "-"
+            sb.append(c + " | " + tx.take(40) + " | " + cd.take(60) + " | " + id + "\n")
+            k++
+            if (k >= 70) break
+        }
+        return sb.toString()
     }
 }
