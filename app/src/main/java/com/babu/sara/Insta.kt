@@ -220,7 +220,7 @@ fun instaKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
             return true
         }
         Thread {
-            val ok = a.tapAny(listOf("send post", "share", "send reel"), true) || a.tapAny(listOf("send post", "share"), false)
+                        val ok = a.hasEditable() || a.tapAny(listOf("send post", "share", "send reel"), true) || a.tapAny(listOf("send post", "share"), false)
             if (!ok) {
                 bolo("शेयर बटन नहीं दिखा")
                 return@Thread
@@ -232,7 +232,7 @@ fun instaKaam(ctx: Context, t: String, bolo: (String) -> Unit): Boolean {
             rukna(1700)
             var label = naam
             if (k > 0) {
-                val list = sheetPeople(a)
+                                val list = sheetPeople2(a)
                 if (list.size < k) {
                     bolo("लिस्ट में सिर्फ़ " + list.size + " लोग दिखे")
                     return@Thread
