@@ -1,4 +1,4 @@
-// File 5 v10: MainActivity.kt (रंगीन ऐप, कवर फ़ोटो, भाषा और ऑटो-सेंड के स्विच)
+// File 5 v11: MainActivity.kt (gol logo, logo par tap se gallery, photo ka home shortcut)
 package com.babu.sara
 
 import android.Manifest
@@ -68,6 +68,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         v.layoutParams = lp
     }
 
+    private fun galleryKholo() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        i.addCategory(Intent.CATEGORY_OPENABLE)
+        i.type = "image/*"
+        startActivityForResult(i, 77)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val p = getSharedPreferences("sara", MODE_PRIVATE)
@@ -79,10 +86,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         cover = ImageView(this)
         cover.scaleType = ImageView.ScaleType.CENTER_CROP
         val cd = GradientDrawable()
-        cd.cornerRadius = 40f
+        cd.shape = GradientDrawable.OVAL
         cd.setStroke(4, rang("#FFC107"))
         cover.background = cd
         cover.clipToOutline = true
+        cover.setOnClickListener { galleryKholo() }
         val clp = LinearLayout.LayoutParams((150 * dp).toInt(), (150 * dp).toInt())
         clp.gravity = Gravity.CENTER_HORIZONTAL
         cover.layoutParams = clp
@@ -191,13 +199,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         heavy.setOnClickListener { pitch(-0.1f) }
         val thin = mk("आवाज़ थोड़ी पतली", "#3949AB")
         thin.setOnClickListener { pitch(0.1f) }
-        val coverBtn = mk("कवर फ़ोटो चुनो", "#D81B60")
-        coverBtn.setOnClickListener {
-            val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
-            i.addCategory(Intent.CATEGORY_OPENABLE)
-            i.type = "image/*"
-            startActivityForResult(i, 77)
-        }
+        val coverBtn = mk("कवर फ़ोटो चुनो (या ऊपर के लोगो पर टैप करो)", "#D81B60")
+        coverBtn.setOnClickListener { galleryKholo() }
 
         val keyBox = EditText(this)
         keyBox.hint = "Gemini key यहाँ चिपकाओ"
@@ -209,154 +212,4 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         saveBtn.setOnClickListener {
             val k = keyBox.text.toString().trim()
             if (k.isNotEmpty()) {
-                p.edit().putString("key", k).apply()
-                keyBox.setText("")
-                status.text = "चाबी सेव हो गई"
-            }
-        }
-
-        box.addView(cover)
-        box.addView(title)
-        box.addView(status)
-        box.addView(btn)
-        box.addView(onBtn)
-        box.addView(offBtn)
-        box.addView(qBox)
-        box.addView(codeBtn)
-        box.addView(askBtn)
-        box.addView(out)
-        box.addView(copyBtn)
-        box.addView(langBtn)
-        box.addView(autoBtn)
-        box.addView(vBtn)
-        box.addView(heavy)
-        box.addView(thin)
-        box.addView(coverBtn)
-        box.addView(keyBox)
-        box.addView(saveBtn)
-        val sv = ScrollView(this)
-        sv.setBackgroundColor(rang("#0B1220"))
-        sv.addView(box)
-        setContentView(sv)
-        tts = TextToSpeech(this, this)
-        brain = Brain(this, { t -> bolo(t) }, { t -> status.text = t })
-        askPermissions()
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 77 && resultCode == RESULT_OK) {
-            val u = data?.data ?: return
-            try {
-                contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (e: Exception) {
-            }
-            getSharedPreferences("sara", MODE_PRIVATE).edit().putString("cover", u.toString()).apply()
-            cover.setImageURI(u)
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        out.text = Chat.last
-        Chat.onUpdate = { t -> runOnUiThread { out.text = t } }
-    }
-
-    override fun onPause() {
-        Chat.onUpdate = null
-        super.onPause()
-    }
-
-    private fun pitch(delta: Float) {
-        val p = getSharedPreferences("sara", MODE_PRIVATE)
-        val n = (p.getFloat("pitch", 0.75f) + delta).coerceIn(0.4f, 1.6f)
-        p.edit().putFloat("pitch", n).apply()
-        applyVoice(this, tts)
-        status.text = "आवाज़ की मोटाई: " + n
-        bolo("कैसी लग रही है मेरी आवाज़?")
-    }
-
-    private fun askPermissions() {
-        val p = ArrayList<String>()
-        p.add(Manifest.permission.RECORD_AUDIO)
-        p.add(Manifest.permission.READ_CONTACTS)
-        p.add(Manifest.permission.CALL_PHONE)
-        if (Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS)
-        val miss = p.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (miss.isNotEmpty()) requestPermissions(miss.toTypedArray(), 1)
-    }
-
-    private fun chalu() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            status.text = "पहले माइक की अनुमति दो"
-            askPermissions()
-            return
-        }
-        if (!Settings.canDrawOverlays(this)) {
-            status.text = "Jarvis को 'दूसरे ऐप्स के ऊपर' की अनुमति दो, फिर वापस आकर चालू दबाओ"
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
-            return
-        }
-        sr?.destroy()
-        startForegroundService(Intent(this, SaraService::class.java))
-        status.text = "जार्विस अब हमेशा सुन रहा है। 'जार्विस' बोलकर बुलाओ"
-    }
-
-    override fun onInit(s: Int) {
-        if (s == TextToSpeech.SUCCESS) {
-            applyVoice(this, tts)
-            bolo("नमस्ते, मैं जार्विस हूँ")
-        }
-    }
-
-    private fun bolo(t: String) {
-        tts.speak(bolne(t), TextToSpeech.QUEUE_FLUSH, null, "sara")
-    }
-
-    private fun sunna() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            askPermissions()
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.text = "इस फ़ोन में आवाज़ पहचान नहीं मिली"
-            return
-        }
-        sr?.destroy()
-        sr = SpeechRecognizer.createSpeechRecognizer(this)
-        sr?.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(r: Bundle?) {
-                val t = pick(r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf())
-                if (t.isEmpty()) {
-                    bolo("सुन नहीं पाया")
-                    return
-                }
-                status.text = "तुमने कहा: " + t
-                brain.kaam(t)
-            }
-            override fun onError(e: Int) {
-                status.text = "सुन नहीं पाया, दोबारा दबाओ (कोड " + e + ")"
-            }
-            override fun onReadyForSpeech(p: Bundle?) {
-                status.text = "सुन रहा हूँ..."
-            }
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(v: Float) {}
-            override fun onBufferReceived(b: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onPartialResults(p: Bundle?) {}
-            override fun onEvent(t: Int, p: Bundle?) {}
-        })
-        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, getSharedPreferences("sara", MODE_PRIVATE).getString("lang", "en-IN") ?: "en-IN")
-        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-        sr?.startListening(i)
-    }
-
-    override fun onDestroy() {
-        sr?.destroy()
-        tts.shutdown()
-        super.onDestroy()
-    }
-}
+                p.edit().putSt
